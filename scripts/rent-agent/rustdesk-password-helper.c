@@ -25,6 +25,7 @@ extern char **environ;
 static const char RUSTDESK_BIN[] = "/Applications/RustDesk.app/Contents/MacOS/rustdesk";
 
 int main(int argc, char **argv) {
+    (void)argv;
     if (argc != 1) {
         fputs("usage: rustdesk-password-helper < 12-hex-code\n", stderr);
         return 64;
