@@ -68,6 +68,36 @@ jobs:
           /usr/bin/file "$APP/Contents/MacOS/RentConsole"
           codesign --verify --deep --strict "$APP"
           echo 'COMPILE_OK'
+      - name: Compile root password helper (stdin-only RustDesk wrapper)
+        if: steps.detect.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/mac-console-build"
+          clang -O2 -Wall -Wextra -Werror -o "$WORK/rustdesk-password-helper" scripts/rent-agent/rustdesk-password-helper.c
+          /usr/bin/file "$WORK/rustdesk-password-helper"
+          echo 'HELPER_COMPILE_OK'
+      - name: Build unsigned distribution zip with proper bundle root and helper
+        if: steps.detect.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/mac-console-build"
+          cp scripts/rent-agent/install-rustdesk-password-helper.command "$WORK/"
+          bash -n "$WORK/install-rustdesk-password-helper.command"
+          (cd "$WORK" && /usr/bin/zip -qry rent-console-unsigned-arm64.zip "CATHE RENTAL.app" rustdesk-password-helper install-rustdesk-password-helper.command)
+          (cd "$WORK" && /usr/bin/shasum -a 256 rent-console-unsigned-arm64.zip > rent-console-unsigned-arm64.zip.sha256)
+          cat "$WORK/rent-console-unsigned-arm64.zip.sha256"
+      - name: Upload unsigned macOS distribution zip and helper
+        if: steps.detect.outputs.present == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: rent-console-dist-unsigned
+          path: |
+            ${{ runner.temp }}/mac-console-build/rent-console-unsigned-arm64.zip
+            ${{ runner.temp }}/mac-console-build/rent-console-unsigned-arm64.zip.sha256
+            ${{ runner.temp }}/mac-console-build/rustdesk-password-helper
+            ${{ runner.temp }}/mac-console-build/install-rustdesk-password-helper.command
+          retention-days: 7
+          if-no-files-found: error
       - name: Archive unsigned build artifact (CI record only; not published)
         if: steps.detect.outputs.present == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
