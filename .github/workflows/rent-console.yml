@@ -113,13 +113,19 @@ jobs:
           codesign -dv '/Applications/RustDesk.app' 2>&1 | grep -E 'Identifier=|TeamIdentifier=' || true
           sudo bash "$WORK/install-rustdesk-password-helper.command" "$WORK/rustdesk-password-helper"
           ls -l /usr/local/libexec/cathe-rustdesk-password
-          open -a RustDesk || true
-          sleep 12
-          pgrep -alf rustdesk || true
+          open '/Applications/RustDesk.app' || true
+          sleep 15
+          pgrep -alfi rustdesk || true
           echo '--- get-id as runner user'
           '/Applications/RustDesk.app/Contents/MacOS/rustdesk' --get-id || true
           echo '--- set password through setuid helper as runner user'
-          printf 'a1b2c3d4e5f6\n' | /usr/local/libexec/cathe-rustdesk-password
+          set +e
+          HELPER_OUT="$(printf 'a1b2c3d4e5f6\n' | /usr/local/libexec/cathe-rustdesk-password 2>&1)"
+          HELPER_RC=$?
+          set -e
+          printf 'helper_rc=%s helper_output=%s\n' "$HELPER_RC" "$HELPER_OUT"
+          test "$HELPER_RC" -eq 0
+          test "$HELPER_OUT" = 'Done!'
           echo 'RUSTDESK_HELPER_SET_PASSWORD_OK'
       - name: Upload unsigned macOS distribution zip and helper
         if: steps.detect.outputs.present == 'true'
