@@ -12,6 +12,12 @@ on:
       - '.github/workflows/rent-console.yml'
       - 'scripts/rent-agent/mac-console/**'
   workflow_dispatch:
+    inputs:
+      run_rustdesk_integration:
+        description: 'Install official RustDesk and exercise setuid password helper on ephemeral macOS runner'
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: rent-console-${{ github.ref }}
@@ -86,6 +92,35 @@ jobs:
           (cd "$WORK" && /usr/bin/zip -qry rent-console-unsigned-arm64.zip "CATHE RENTAL.app" rustdesk-password-helper install-rustdesk-password-helper.command)
           (cd "$WORK" && /usr/bin/shasum -a 256 rent-console-unsigned-arm64.zip > rent-console-unsigned-arm64.zip.sha256)
           cat "$WORK/rent-console-unsigned-arm64.zip.sha256"
+      - name: Ephemeral macOS integration — official RustDesk 1.5.5 + setuid helper
+        if: ${{ inputs.run_rustdesk_integration == true }}
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/mac-console-build"
+          DMG="$RUNNER_TEMP/rustdesk-1.5.5-aarch64.dmg"
+          curl --fail --location --retry 3 --max-time 240 -o "$DMG" https://github.com/rustdesk/rustdesk/releases/download/1.5.5/rustdesk-1.5.5-aarch64.dmg
+          ls -lh "$DMG"
+          MOUNT="$RUNNER_TEMP/rustdesk-dmg"
+          mkdir -p "$MOUNT"
+          hdiutil attach "$DMG" -nobrowse -readonly -mountpoint "$MOUNT"
+          find "$MOUNT" -maxdepth 2 -name '*.app' -print
+          APP_NAME="$(find "$MOUNT" -maxdepth 1 -name '*.app' -print -quit)"
+          test -n "$APP_NAME"
+          sudo cp -R "$APP_NAME" /Applications/
+          hdiutil detach "$MOUNT"
+          sudo xattr -dr com.apple.quarantine '/Applications/RustDesk.app' || true
+          test -x '/Applications/RustDesk.app/Contents/MacOS/rustdesk'
+          codesign -dv '/Applications/RustDesk.app' 2>&1 | grep -E 'Identifier=|TeamIdentifier=' || true
+          sudo bash "$WORK/install-rustdesk-password-helper.command" "$WORK/rustdesk-password-helper"
+          ls -l /usr/local/libexec/cathe-rustdesk-password
+          open -a RustDesk || true
+          sleep 12
+          pgrep -alf rustdesk || true
+          echo '--- get-id as runner user'
+          '/Applications/RustDesk.app/Contents/MacOS/rustdesk' --get-id || true
+          echo '--- set password through setuid helper as runner user'
+          printf 'a1b2c3d4e5f6\n' | /usr/local/libexec/cathe-rustdesk-password
+          echo 'RUSTDESK_HELPER_SET_PASSWORD_OK'
       - name: Upload unsigned macOS distribution zip and helper
         if: steps.detect.outputs.present == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
